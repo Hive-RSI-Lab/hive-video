@@ -15,6 +15,7 @@
                                             presets from the master: site 1920x1080 CRF 23; x 1920x1080 <=8 Mbps (max 140 s);
                                             linkedin 1920x1080 CRF 21; vertical 1080x1920 (the film centred on a dark
                                             canvas, no crop). Default: all four. Names are IN's name plus the preset.
+                                            site has no sound (it plays muted); x, linkedin and vertical keep IN's sound.
    video gif IN OUT [--max MB] [--width W] [--fps F] [--colours C]
                                             a GIF; with --max (default 3) it steps width, fps and colours down from
                                             960 px / 12 fps / 64 until the file fits, and says what it chose
@@ -115,13 +116,14 @@ switch (cmd) {
     if (!dir) die('export IN DIR [site|x|linkedin|vertical ...]');
     mkdirSync(dir, { recursive: true });
     const base = basename(i).replace(/\.[^.]+$/, '');
-    const enc = ['-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart', '-an'];
+    const enc = ['-c:v', 'libx264', '-preset', 'slow', '-profile:v', 'high', '-pix_fmt', 'yuv420p', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-movflags', '+faststart'];
+    const snd = ['-c:a', 'aac', '-b:a', '160k'];   // social posts keep the score; the site plays muted, so it drops it
     const sc = 'scale=1920:1080:flags=lanczos';
     const P = {
-      site: ['-vf', sc, '-crf', '23'],
-      x: ['-vf', sc, '-crf', '20', '-maxrate', '8M', '-bufsize', '16M'],
-      linkedin: ['-vf', sc, '-crf', '21'],
-      vertical: ['-vf', 'scale=1080:-2:flags=lanczos,pad=1080:1920:0:(oh-ih)/2:color=0x131417', '-crf', '20'],
+      site: ['-vf', sc, '-crf', '23', '-an'],
+      x: ['-vf', sc, '-crf', '20', '-maxrate', '8M', '-bufsize', '16M', ...snd],
+      linkedin: ['-vf', sc, '-crf', '21', ...snd],
+      vertical: ['-vf', 'scale=1080:-2:flags=lanczos,pad=1080:1920:0:(oh-ih)/2:color=0x131417', '-crf', '20', ...snd],
     };
     for (const n of which.length ? which : Object.keys(P)) {
       if (!P[n]) die('unknown preset ' + n);
