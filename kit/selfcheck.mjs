@@ -656,7 +656,7 @@ if (process.argv.includes('--film')) {
         await d.hold(600);
         const slow = await opacity('slow');
         const next = async (what) => {
-          await d.hold(34);
+          await d.hold(100);   // the first frame only takes a running one over where it is
           eq(await opacity('item'), 1, `the ended one, ${what}`);
           if (!(await opacity('slow') > slow)) throw new Error(`the running one went back, ${what}`);
         };
