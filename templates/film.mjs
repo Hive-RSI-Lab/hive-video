@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import os from 'node:os';
 
 const KIT = process.env.VIDEO_KIT || join(os.homedir(), 'modules/video/kit');
-const { director, encodeClip, stitch, checkLength } = await import(join(KIT, 'film.mjs'));
+const { director, encodeClip, stitch, checkLength, CAPTION } = await import(join(KIT, 'film.mjs'));
 const { launch } = await import(join(KIT, 'deps.mjs'));
 
 const URL = 'http://127.0.0.1:8000/';   // a throwaway server with made-up data, never a real account
@@ -28,7 +28,8 @@ const POLISH = `(() => {
 const browser = await launch(['--hide-scrollbars']);
 let beats;
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, colorScheme: 'dark' });
+  // the caption strip is added under the page and makes up the 1080; a film with no captions takes the whole height
+  const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 - CAPTION.height }, colorScheme: 'dark' });
   const page = await ctx.newPage();
   const d = await director(page, { frames: join(work, 'frames'), deny: DENY, zoom: 1.5 });   // before the first goto
   await page.addInitScript(POLISH);
