@@ -19,7 +19,10 @@ rings are drawn over the frames afterwards. The same script always makes the sam
 3. `video sheet OUT/film.mp4 OUT/sheet.png 16`, then **look at the sheet**. Most bugs only show up here: a list
    that never scrolled, an empty panel, the camera on the wrong thing.
 4. `video stutters OUT/film.mp4` must report 0 stutters. Jerks are fast or popping motion. A jerk is fine where
-   content is meant to cut (a page switch, a message arriving); `--allow A-B` skips those spans.
+   content is meant to cut (a page switch, a message arriving); `--allow A-B` skips those spans. A stop of 3 to 15
+   frames counts as a freeze only when the move breaks off and goes on at speed; skip a stop you meant with `--allow`.
+   Read its `motion:` line too: 0 stutters says little about a film where few frames moved enough to judge, so look
+   at small moving things yourself.
    Stutters only in the first second mean the page was still warming up (fonts, first layout, first canvas
    draws) when the first beat began. Film a throwaway first beat of about 1.5 s and leave its clip out:
    `await d.beat('warm'); await d.hold(1500);` before the real beats, then encode

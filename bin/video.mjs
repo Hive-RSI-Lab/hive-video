@@ -7,8 +7,9 @@
    video new DIR                            a starter film script (film.mjs) for a web page, to edit
    video render FILM.mjs [ARGS...]          runs a film script with VIDEO_KIT set (import from it); checks the kit first
                                             unless a pass for this exact kit is stamped
-   video stutters MP4 [--allow A-B,...]     frozen frames inside a move, and uneven motion (jumps, too-fast moves,
-                                            pops), in seconds. Exit 1 on any stutter, jerk or flash frame. A-B are seconds to skip
+   video stutters MP4 [--allow A-B,...]     frozen frames inside a move, a low frame rate, and uneven motion (jumps,
+                                            too-fast moves, pops), in seconds, and how much of the film moved enough to
+                                            judge. Exit 1 on any stutter, jerk or flash frame. A-B are seconds to skip
    video sheet MP4 PNG [N]                  a contact sheet of N frames (default 12): look at it before posting
    video mp4 IN OUT [CRF]                   the web MP4 (H.264 High, CRF 24, faststart)
    video export IN DIR [site|x|linkedin|vertical ...]
@@ -47,14 +48,14 @@ function kitHash() {
 const stamp = () => join(CACHE, `checked-${kitHash()}`);
 
 async function measure(mp4, allowS) {
-  const { frameDiffs, stutters, jerks, jerkSpans, flashFrames } = await import(join(KIT, 'motion/measure.mjs'));
+  const { frameDiffs, stutters, judged, jerks, jerkSpans, flashFrames } = await import(join(KIT, 'motion/measure.mjs'));
   const [n, dd] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }).trim().split(/[,\s]/)[0].split('/').map(Number);
   const fps = n / (dd || 1);
   const d = frameDiffs(mp4);
   const allow = allowS.map(([a, b]) => [Math.floor(a * fps), Math.ceil(b * fps)]);
   const st = stutters(d).filter((i) => !allow.some(([a, b]) => i >= a && i <= b));
   const js = jerks(d, { allow });
-  return { fps, frames: d.length, stutters: st.map((i) => +(i / fps).toFixed(2)), jerks: jerkSpans(js, fps), flashes: flashFrames(d).filter((i) => !allow.some(([a, b]) => i >= a && i <= b)).map((i) => +(i / fps).toFixed(2)) };
+  return { fps, frames: d.length, judged: judged(d), stutters: st.map((i) => +(i / fps).toFixed(2)), jerks: jerkSpans(js, fps), flashes: flashFrames(d).filter((i) => !allow.some(([a, b]) => i >= a && i <= b)).map((i) => +(i / fps).toFixed(2)) };
 }
 
 const size = (f) => statSync(f).size / 1e6;
@@ -92,6 +93,8 @@ switch (cmd) {
     const allow = (flag('--allow', '') || '').split(',').filter(Boolean).map((s) => s.split('-').map(Number));
     const m = await measure(mp4, allow);
     console.log(`${mp4}: ${m.frames} frames at ${m.fps} fps, ${(m.frames / m.fps).toFixed(2)} s`);
+    const pc = (x) => `${Math.round(100 * x)}%`;
+    console.log(`motion: ${pc(m.judged.moved)} of frames moved enough to judge, ${pc(m.judged.faint)} moved too little (a stutter there would not show), ${pc(m.judged.held)} held still`);
     console.log(`stutters: ${m.stutters.length}${m.stutters.length ? '  at ' + m.stutters.join(', ') + ' s' : ''}`);
     console.log(`jerks: ${m.jerks.length}${m.jerks.length ? '\n  ' + m.jerks.join('\n  ') : ''}`);
     console.log(`flash frames: ${m.flashes.length}${m.flashes.length ? '  at ' + m.flashes.join(', ') + ' s' : ''}`);

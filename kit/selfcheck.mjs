@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { createRequire } from 'node:module';
-import { fadeOffsets, firstDenied, captionFilter, encodeFrames, stitch, checkLength, lengthOf, contactSheet,
+import { CAPTION, fadeOffsets, firstDenied, captionFilter, encodeFrames, stitch, checkLength, lengthOf, contactSheet,
   director, encodeClip, handEase, reachMs, sleep, FFMPEG, RESULT_MS, MAX_FILM_S } from './film.mjs';
 import { cameraAt, viewFor, transformOf, rest } from './camera.mjs';
 
@@ -180,6 +180,12 @@ await check('firstDenied: finds a word in any case, and passes clean text', () =
   eq(firstDenied('Signed in as Alex', ['myhost']), undefined, 'clean');
 });
 
+await check('template: the starter film is 1920x1080 with its caption strip', () => {
+  const src = readFileSync(join(HERE, '..', 'templates', 'film.mjs'), 'utf8');
+  const vp = new Function('CAPTION', `return ${/viewport: (\{[^}]*\})/.exec(src)[1]}`)(CAPTION);
+  eq([vp.width, vp.height + CAPTION.height], [1920, 1080], 'the page and the strip');
+});
+
 await check('captionFilter: the strip goes below the page by default and above it when asked', () => {
   const cap = { height: 60, at: 'bottom', bg: '#fff', rule: '#ccc', accent: '#a00', ink: '#111', size: 24, x: 40, font: '/f.otf' };
   const bottom = captionFilter('/t.txt', cap, 1), top = captionFilter('/t.txt', { ...cap, at: 'top' }, 1);
@@ -286,7 +292,7 @@ await check('record.py: records what a command prints, with the marks the driver
 
 // ── motion/: the drawn-film kit (pure maths, the React pieces, the stutter measure) ──
 const M = await import('./motion/motion.mjs');
-const { frameDiffs, jerkSpans, jerks, stutters } = await import('./motion/measure.mjs');
+const { frameDiffs, jerkSpans, jerks, judged, stutters } = await import('./motion/measure.mjs');
 
 await check('motion: every easing runs 0 to 1 without going back, and bezier() matches CSS where CSS is known', () => {
   for (const [name, e] of Object.entries(M.EASE)) {
@@ -353,6 +359,27 @@ await check('measure: stutters() flags a frame frozen inside a move, and passes 
   eq(stutters(jank), [5, 11, 17, 23, 29, 35], 'every 6th frozen');
 });
 
+await check('measure: stutters() flags a longer freeze and a low frame rate, and passes a hold between eased moves, typing and cuts', () => {
+  const still = (n) => Array(n).fill(0), pan = Array(20).fill(2);
+  for (const n of [3, 6, 15]) {
+    eq(stutters([0, ...pan, ...still(n), ...pan]).length, n, `a pan frozen for ${n} frames`);
+    eq(stutters([0, ...pan, ...still(n), 2 * n, ...pan]).length, n, `a pan that missed ${n} frames and jumped on`);
+  }
+  for (const n of [3, 4, 5, 9]) eq(stutters([0, ...Array.from({ length: 6 }, () => [2 * n, ...still(n)]).flat(), 2 * n]).length, 6 * n, `a pan at ${(30 / (n + 1)).toFixed(1)} fps`);
+  // the change a frame of an eased move makes: it speeds up from nothing and slows to nothing
+  const eased = Array.from({ length: 20 }, (_, i) => 6 * Math.sin((Math.PI * (i + 1)) / 21) ** 2);
+  for (const n of [3, 8, 15]) eq(stutters([0, ...eased, ...still(n), ...eased]), [], `a ${n}-frame hold between two eased moves`);
+  eq(stutters([0, ...[3, 5, 3, 7, 4, 6, 3].flatMap((n) => [.5, ...still(n)]), .5]), [], 'typing');
+  eq(stutters([0, ...still(8), 40, ...still(8), 12, ...still(8), 30, ...still(8), 55, ...still(8)]), [], 'cuts between stills');
+});
+
+await check('measure: judged() says how much of a film moved enough to judge, and that a small moving thing did not', () => {
+  eq(judged([0, 2, 2, .1, 0]), { moved: .5, faint: .25, held: .25 }, 'a mix');
+  const small = [0, ...Array.from({ length: 10 }, () => [.1, 0, 0]).flat()];   // a small block at 10 fps
+  eq(stutters(small), [], 'no stutter shows in it');
+  eq(judged(small).moved, 0, 'nothing to judge');
+});
+
 await check('measure: jerks() flags a hitch, a too-fast move and a camera pop, and passes a smooth move, a lone cut and a let-through fade', () => {
   const smooth = Array.from({ length: 40 }, (_, i) => (i ? 2 : 0));
   eq(jerks(smooth), [], 'smooth');
@@ -380,6 +407,8 @@ await check('measure: frameDiffs finds the 25-to-30 fps repeat in a real encode 
     };
     const bad = stutters(frameDiffs(enc('jank.mp4', 'fps=30')));
     if (bad.length < 8) throw new Error(`found ${bad.length} stutters in a 25->30 resample`);
+    const slow = stutters(frameDiffs(enc('slow.mp4', 'fps=5,fps=30')));
+    if (slow.length < 30) throw new Error(`found ${slow.length} stutters in 2 s at 5 fps`);
     execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=s=320x180:r=30:d=2',
       '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', join(dir, 'ok.mp4')]);
     eq(stutters(frameDiffs(join(dir, 'ok.mp4'))), [], 'native 30 fps');
@@ -608,6 +637,36 @@ if (process.argv.includes('--film')) {
         const [h, inner, w] = await p.evaluate(() => [document.documentElement.scrollHeight, innerHeight, document.querySelector('.side').getBoundingClientRect().width]);
         if (h > inner + 1) throw new Error(`the page is ${h} px tall in a ${inner} px window`);
         near(w * 1.5, 960, 2, 'a 50vw box takes half the frame');
+      } finally { await browser.close(); }
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  });
+
+  await check('--film: an animation that has ended stays ended at a cut and in the next beat, and one still running goes on', async () => {
+    const dir = tmp();
+    try {
+      const browser = await launch();
+      try {
+        const p = await (await browser.newContext({ viewport: { width: 640, height: 360 } })).newPage();
+        const d = await director(p, { frames: join(dir, 'frames'), scale: 1 });
+        await p.setContent(`<style>@keyframes in{from{opacity:0}} @keyframes spin{to{rotate:360deg}}
+          #item{animation:in .3s both} #slow{animation:in 4s linear both} #spin{animation:spin 1s linear infinite}</style>
+          <p id="item">a</p><p id="slow">b</p><p id="spin">c</p>`);
+        const opacity = (id) => p.evaluate((i) => Number(getComputedStyle(document.getElementById(i)).opacity), id);
+        await d.beat('one', '');
+        await d.hold(600);
+        const slow = await opacity('slow');
+        const next = async (what) => {
+          await d.hold(100);   // the first frame only takes a running one over where it is
+          eq(await opacity('item'), 1, `the ended one, ${what}`);
+          if (!(await opacity('slow') > slow)) throw new Error(`the running one went back, ${what}`);
+        };
+        await d.cut();
+        eq(await p.evaluate(() => document.getElementById('spin').getAnimations()[0].playState), 'running', 'an endless one at a cut');
+        await d.roll();
+        await next('after a cut');
+        await d.beat('two', '');
+        await next('in the next beat');
+        await d.stop();
       } finally { await browser.close(); }
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

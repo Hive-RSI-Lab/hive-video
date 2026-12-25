@@ -5,7 +5,9 @@
     const s = stutters(d);                        // frames that froze in the middle of a move
 
 A stutter is a frame that repeats its neighbour while the frames either side of it move: the jank a 25 fps source
-resampled to 30 makes every 6th frame, or a capture that missed a frame. A hold (a run of still frames) is not one. */
+resampled to 30 makes every 6th frame, or a capture that missed a frame. A longer stop is one too when the move breaks
+off and goes on at speed, or when the film only steps at a low frame rate. A hold (a move that settles, a run of still
+frames) is not one. */
 import { execFileSync } from 'node:child_process';
 
 const FFMPEG = process.env.FFMPEG || '/usr/bin/ffmpeg';
@@ -37,18 +39,38 @@ export function flashFrames(d, { min = 8, ratio = .4, agree = .4 } = {}) {
   return out;
 }
 
-/** Indices of frozen frames inside motion: up to `run` still frames (change <= `still`) with real motion (> `moving`)
- *  on both sides. Encoder noise sits under 0.05 grey levels a frame, so a repeated frame reads as about 0. */
-export function stutters(d, { still = 0.05, moving = 0.25, run = 2 } = {}) {
-  const out = [];
+/** Indices of frozen frames inside motion: still frames (change <= `still`) with real motion (> `moving`) on both sides.
+ *  Up to `run` of them are always a stutter. More are a hold, unless they are
+ *  - a freeze: up to `freeze` frames, with four moving frames before the stop and four after the first frame out of it, all
+ *    within 3x of one speed. A move into a hold slows down first, so it doesn't match;
+ *  - a low frame rate: four stops or more in a row, one moving frame apart, of one length (give or take a frame, up to
+ *    `gap`) and with steps of about one size. Typing is uneven, so it doesn't match.
+ *  Encoder noise sits under 0.05 grey levels a frame, so a repeated frame reads as about 0. */
+export function stutters(d, { still = 0.05, moving = 0.25, run = 2, freeze = 15, gap = 10 } = {}) {
+  const stops = [], out = [], within = (a, k) => Math.max(...a) <= k * Math.min(...a);
   for (let i = 1; i < d.length - 1; i++) {
     if (d[i] > still || d[i - 1] <= moving) continue;
     let j = i;
     while (j < d.length && d[j] <= still) j++;
-    if (j - i <= run && j < d.length && d[j] > moving) for (let k = i; k < j; k++) out.push(k);
+    if (j < d.length && d[j] > moving) stops.push({ i, j, n: j - i });
     i = j;
   }
+  let first = 0;   // the stop the present row of even ones began at
+  stops.forEach((s, k) => {
+    const sides = [...d.slice(Math.max(0, s.i - 4), s.i), ...d.slice(s.j + 1, s.j + 5)], p = stops[k - 1];
+    s.bad = s.n <= run || (s.n <= freeze && sides.length === 8 && Math.min(...sides) > moving && within(sides, 3));
+    if (!p || s.i !== p.j + 1 || s.n > gap || p.n > gap || Math.abs(s.n - p.n) > 1 || !within([d[p.j], d[s.j]], 1.5)) first = k;
+    if (k - first >= 3) for (let m = first; m <= k; m++) stops[m].bad = true;
+  });
+  for (const s of stops) if (s.bad) for (let k = s.i; k < s.j; k++) out.push(k);
   return out;
+}
+
+/** How much of a film stutters() can judge, as shares of its frames: `moved` (> `moving`), `faint` (it moved, but too
+ *  little: a small thing in a big frame, where a stutter does not show) and `held` (<= `still`). */
+export function judged(d, { still = 0.05, moving = 0.25 } = {}) {
+  const n = Math.max(1, d.length - 1), of = (f) => d.slice(1).filter(f).length / n;
+  return { moved: of((v) => v > moving), faint: of((v) => v > still && v <= moving), held: of((v) => v <= still) };
 }
 
 /** Uneven motion, which stutters() cannot see, as [{ i, kind }] in frame order. `jump`: inside a move (the median change of

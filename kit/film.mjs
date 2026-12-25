@@ -72,11 +72,17 @@ animation the page paused itself is left alone. */
 const SEEK = String.raw`(() => {
   const t = performance.now();
   for (const a of document.getAnimations()) {
-    if (a.__dv == null) { if (a.playState === 'paused') continue; a.__dv = t - (a.currentTime || 0); a.pause(); }
+    if (a.__dv == null) { if (a.playState === 'paused' || a.playState === 'finished') continue; a.__dv = t - (a.currentTime || 0); a.pause(); }
     a.currentTime = t - a.__dv;
   }
 })()`;
-const FREE = String.raw`(() => { for (const a of document.getAnimations()) if (a.__dv != null) { delete a.__dv; a.play(); } })()`;
+// play() on an animation that is past its end starts it over, so one that has ended is finished instead
+const FREE = String.raw`(() => {
+  for (const a of document.getAnimations()) if (a.__dv != null) {
+    delete a.__dv;
+    if (a.effect && a.currentTime >= a.effect.getComputedTiming().endTime) a.finish(); else a.play();
+  }
+})()`;
 
 /** A hand's pace along a move (minimum jerk): it sets off gently, is quickest in the middle and settles. */
 export const handEase = (t) => t * t * t * (10 - 15 * t + 6 * t * t);
