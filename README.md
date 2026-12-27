@@ -1,5 +1,7 @@
 # video
 
+A module for [the Hive](https://github.com/ihsan-sa/hive), open-source software that runs a team of AI agents on your own computer.
+
 Demo videos and highlight reels in code. A film script drives a web page frame by frame on a virtual clock
 (Playwright and Chromium). Blender renders 3D shots, and ffmpeg makes the MP4 and a GIF small enough to post.
 `video stutters` measures the motion, so "smooth" is a number, not an opinion.
