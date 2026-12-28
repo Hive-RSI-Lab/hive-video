@@ -406,6 +406,19 @@ await check('measure: pace() flags a shot that slows down before its cut, and pa
   eq(pace([0, 3, 3, 50, 3, 3, 3], [3]).map((s) => s.ratio), [null, null], 'too short to say');
 });
 
+await check('measure: pace() flags a shot that eases in and out to rest, and passes a fast one that only calms down', () => {
+  const bell = (n, low, high) => Array.from({ length: n }, (_, i) => low + (high - low) * Math.sin(Math.PI * i / (n - 1)));
+  const eased = bell(60, 0.2, 5), flight = bell(60, 4.5, 30), faint = bell(60, 0.02, 0.4), even = Array(60).fill(3);
+  const film = [0, ...eased, 50, ...flight, 50, ...faint, 50, ...even, 50, ...eased];
+  const shots = pace(film, [61, 122, 183, 244]);
+  near(shots[0].ratio, 1, 1e-6, 'its first and last quarter are alike, so that ratio cannot see it');
+  eq(shots.map((s) => s.slow), [true, false, false, false, false], 'only the first; the last has no cut after it');
+  eq(shots[1].rest < 0.4, true, 'the flight does slow down, and is let through because it is still moving');
+  // the same quarter second is 6 frames at 24 a second and 15 at 60
+  const stop = [0, ...Array(50).fill(3), ...Array(6).fill(0.3), 50, ...even];
+  eq([24, 60].map((fps) => pace(stop, [57], { fps })[0].slow), [true, false], 'the ending is measured in seconds');
+});
+
 await check('measure: findCuts() finds a cut between two moving shots that look alike, and not a pan or one that lost a frame', () => {
   const dir = tmp();
   try {

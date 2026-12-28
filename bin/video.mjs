@@ -10,9 +10,10 @@
    video stutters MP4 [--allow A-B,...]     frozen frames inside a move, a low frame rate, and uneven motion (jumps,
                                             too-fast moves, pops), in seconds, and how much of the film moved enough to
                                             judge. Exit 1 on any stutter, jerk or flash frame. A-B are seconds to skip
-   video pace MP4 [--cuts S,S,...]          shots that slow down before the cut: how fast each shot's last quarter moves against its
-                                            first. Exit 1 when one runs at under half. It guesses the cuts from the picture and
-                                            can miss a quiet one, so give them in seconds when you know them
+   video pace MP4 [--cuts S,S,...]          shots that slow down before the cut: its last quarter runs at under half the speed of
+                                            its first, or it comes nearly to rest in the last quarter second. Exit 1 on any. It
+                                            guesses the cuts from the picture and can get one wrong, so give them in seconds when
+                                            you know them
    video sheet MP4 PNG [N]                  a contact sheet of N frames (default 12): look at it before posting
    video mp4 IN OUT [CRF]                   the web MP4 (H.264 High, CRF 24, faststart)
    video export IN DIR [site|x|linkedin|vertical ...]
@@ -114,10 +115,10 @@ switch (cmd) {
     const { findCuts, frameDiffs, pace } = await import(join(KIT, 'motion/measure.mjs'));
     const fps = frameRate(mp4), at = given?.split(',').filter(Boolean).map(Number);
     if (at?.some((s) => !Number.isFinite(s))) die('--cuts takes seconds with commas between them, like 2,3.5,6');
-    const shots = pace(frameDiffs(mp4), at ? at.map((s) => Math.round(s * fps)) : findCuts(mp4).map((c) => c.i));
+    const shots = pace(frameDiffs(mp4), at ? at.map((s) => Math.round(s * fps)) : findCuts(mp4).map((c) => c.i), { fps });
     const slow = shots.filter((s) => s.slow), sec = (i) => (i / fps).toFixed(2);
     console.log(`${mp4}: ${shots.length} shots, split at the cuts ${at ? 'you gave' : 'found in the picture (check them; --cuts sets them)'}`);
-    for (const s of shots) console.log(`  ${sec(s.a)}-${sec(s.b)} s  ${s.ratio === null ? 'too short or too still to say' : `ends at ${Math.round(100 * s.ratio)}% of its opening speed`}${s.slow ? '  SLOWS DOWN before the cut' : ''}`);
+    for (const s of shots) console.log(`  ${sec(s.a)}-${sec(s.b)} s  ${s.ratio === null ? 'too short or too still to say' : `ends at ${Math.round(100 * s.ratio)}% of its opening speed${s.rest === null ? '' : `, ${Math.round(100 * s.rest)}% of its middle speed`}`}${s.slow ? '  SLOWS DOWN before the cut' : ''}`);
     console.log(`slow endings: ${slow.length}`);
     process.exit(slow.length ? 1 : 0);
   }
