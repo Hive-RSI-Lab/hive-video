@@ -148,9 +148,10 @@ export function findCuts(mp4, { w = 160, h = 90, dx = 16, dy = 12, ratio = 2.5, 
  *  numbers). `start` and `end` are the mean change per frame over the shot's first and last quarter. `slow`: the picture slows down
  *  before the cut, in one of two ways. It moved at the start (over `moving`) and its last quarter runs under `floor` times that. Or it
  *  eases in and out, which leaves the first and last quarter alike: `rest`, its last `tail` seconds against the shot's median frame,
- *  is under `ease`, and those seconds change under `still` a frame, so a fast flight that only calms down is let through. The last
+ *  is under `ease`. Either way its last `stop` seconds change under `still` a frame, so a fast flight that only calms down (a pull-back
+ *  from a board whose layers have just lifted apart) is let through. The last
  *  shot has no cut after it, so it is never slow. A shot under `least` frames is too short to say (`ratio` and `rest` null). */
-export function pace(d, cuts, { fps = 30, floor = 0.5, moving = 0.5, least = 8, tail = 0.25, ease = 0.4, still = 4 } = {}) {
+export function pace(d, cuts, { fps = 30, floor = 0.5, moving = 0.5, least = 8, tail = 0.25, stop = 0.1, ease = 0.4, still = 4 } = {}) {
   const edges = [0, ...[...new Set(cuts)].filter((c) => c > 0 && c < d.length).sort((a, b) => a - b), d.length];
   const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
   return edges.slice(1).map((b, k) => {
@@ -158,7 +159,8 @@ export function pace(d, cuts, { fps = 30, floor = 0.5, moving = 0.5, least = 8, 
     if (b - a < least || q < 1) return { a, b, start: null, end: null, ratio: null, rest: null, slow: false };
     const start = mean(s.slice(0, q)), end = mean(s.slice(-q)), ratio = start > 0 ? end / start : null;
     const mid = [...s].sort((x, y) => x - y)[s.length >> 1], last = mean(s.slice(-Math.min(q, Math.max(1, Math.round(tail * fps)))));
-    const rest = mid > 0 ? last / mid : null, drops = start > moving && ratio < floor, eases = mid > moving && rest < ease && last < still;
-    return { a, b, start, end, ratio, rest, slow: b < d.length && (drops || eases) };
+    const final = mean(s.slice(-Math.max(1, Math.round(stop * fps))));
+    const rest = mid > 0 ? last / mid : null, drops = start > moving && ratio < floor, eases = mid > moving && rest < ease;
+    return { a, b, start, end, ratio, rest, slow: b < d.length && final < still && (drops || eases) };
   });
 }

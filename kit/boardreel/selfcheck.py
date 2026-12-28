@@ -222,6 +222,52 @@ def rule_cases(tmp):
           spans == ['15.967-16.033', '17.467-17.533'] and ok[1] and '48.70 s jump' in ok[2] and not bad[1], (spans, ok, bad))
 
 
+def film_of(path, shots, fps=30):
+    """a small film: each shot is a list of steps, how many pixels a blocky texture slides on each frame"""
+    import random
+    from PIL import Image
+    w, h = 320, 180
+    ff = subprocess.Popen([os.environ.get('FFMPEG') or shutil.which('ffmpeg') or '/usr/bin/ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo',
+                           '-pix_fmt', 'gray', '-s', '%dx%d' % (w, h), '-r', str(fps), '-i', '-', '-c:v', 'libx264', '-preset', 'ultrafast',
+                           '-crf', '12', '-pix_fmt', 'yuv420p', path], stdin=subprocess.PIPE)
+    for k, steps in enumerate(shots):
+        rnd = random.Random(k)
+        tex = Image.frombytes('L', (60, 12), bytes(rnd.randrange(60, 200) for _ in range(720))).resize((960, 192), Image.BICUBIC)
+        x = 0.0
+        for s in steps:
+            x += s
+            ff.stdin.write(tex.crop((round(x), 0, round(x) + w, h)).tobytes())
+    ff.stdin.close()
+    if ff.wait():
+        raise RuntimeError('ffmpeg could not write %s' % path)
+
+
+def ending_cases(tmp):
+    import checks
+    import reel
+    even, slow = [8] * 40, [8] * 20 + [8 * (1 - i / 19) for i in range(20)]
+
+    def row(second, **kw):
+        c = cfg_in(tmp, board='tiny.kicad_pcb', shots=[dict(name=n, shot='board', frames=40, args='') for n in ('first', 'second', 'third')], **kw)
+        p = reel.paths(c, 'preview')
+        os.makedirs(os.path.dirname(p['film']), exist_ok=True)
+        film_of(p['film'], [even, second, even, [0] * 30])
+        shots = [dict(name=n, section='s', start=i * 40 / 30, frames=f) for i, (n, f) in enumerate((('first', 40), ('second', 40), ('third', 40), ('end', 30)))]
+        json.dump(dict(fps=30, seconds=5.0, lands=[], hits=[], shots=shots), open(p['marks'], 'w'))
+        try:
+            return next(r for r in checks.run(c, 'preview') if r[0] == 'endings')
+        finally:
+            os.remove(p['film'])
+    a, b, c, d = row(slow), row(even), row(slow, rest=['second']), row(even, rest=['secnod'])
+    check('R9c endings: a film with one slowing shot is flagged by name', not a[1] and 'second (cut at 2.67 s)' in a[2] and
+          'first' not in a[2] and 'third' not in a[2], a)
+    check('R9d endings: an even film passes', b[1], b)
+    check('R9e endings: a slowing shot named in "rest" passes, and a name that is no shot fails', c[1] and 'second' in c[2] and
+          not d[1] and 'secnod' in d[2], (c, d))
+    e = checks.endings(dict(shots=[]), dict(fps=30, shots=[dict(name='x', start=0, frames=9)]), 'video: no such file\n')
+    check('R9f endings: a film that could not be measured fails with the reason', not e[1] and 'no such file' in e[2], e)
+
+
 def score_cases(tmp):
     node = shutil.which('node')
     if not node:
@@ -520,7 +566,7 @@ def shot_cases(tmp):
 def main():
     tmp = tempfile.mkdtemp(prefix='br-check-')
     try:
-        for case in (drawing_cases, layout_cases, model_cases, standin_cases, rule_cases, score_cases, reel_cases, pages_cases, match_cases, shot_cases):
+        for case in (drawing_cases, layout_cases, model_cases, standin_cases, rule_cases, ending_cases, score_cases, reel_cases, pages_cases, match_cases, shot_cases):
             try:
                 case(tmp)
             except Exception as e:   # a case that crashes is a failure with its reason, not a stopped run

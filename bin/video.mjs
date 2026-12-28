@@ -11,8 +11,8 @@
                                             too-fast moves, pops), in seconds, and how much of the film moved enough to
                                             judge. Exit 1 on any stutter, jerk or flash frame. A-B are seconds to skip
    video pace MP4 [--cuts S,S,...]          shots that slow down before the cut: its last quarter runs at under half the speed of
-                                            its first, or it comes nearly to rest in the last quarter second. Exit 1 on any. It
-                                            guesses the cuts from the picture and can get one wrong, so give them in seconds when
+                                            its first, or under 40% of its middle speed in the last quarter second, and the picture has
+                                            nearly stopped by the cut. Exit 1 on any. It guesses the cuts from the picture and can get one wrong, so give them in seconds when
                                             you know them
    video sheet MP4 PNG [N]                  a contact sheet of N frames (default 12): look at it before posting
    video mp4 IN OUT [CRF]                   the web MP4 (H.264 High, CRF 24, faststart)
