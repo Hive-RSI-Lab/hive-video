@@ -10,7 +10,8 @@ reel.json (see kit/KIT.md for a whole one): `source` (the board project, read on
 `enclosure`, `research` (paths in the source), `prompt` (the request as written, in the film folder), `title`,
 `drawings` (frame sequences made from the design: prompt, schematic, layout replay/trace), `shots` (film order:
 Blender shots and `slot` lines for real footage) and optionally `build` (scratch; default ./build), `film`
-(where the finished film goes), `allow` (stutter spans to skip), `length` [min, max] seconds,
+(where the finished film goes), `allow` (stutter spans to skip), `rest` (names of
+shots meant to come to rest before their cut, which the `endings` check else fails), `length` [min, max] seconds,
 `heights` (a part-heights file in the source, the enclosure tool's format: sizes the stand-in block drawn for
 any part the design has no 3D model for), `spp` {quality: samples} for every shot that sets none (a 1440p final at the board shots' 160 takes a day; 48 to 64
 with the denoiser costs a third of that).

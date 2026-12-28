@@ -14,6 +14,8 @@ quietly break them. `reel.py check` (and `build`) runs them; exit 1 if any fails
               its first
   smooth      `video stutters` on the film (the film's own cuts skipped): no frozen frames inside a move, no flash
               frames; sharp moments are listed with their times to look at, not failed
+  endings     `video pace` on the film, split at the film's own cuts: no shot slows down before the cut after it. A
+              failure names the shot; one that is meant to come to rest goes in reel.json's `rest`
   words       what the film says on screen (title, status, credit, labels) names no model, gives no count, claims
               nothing works, and is not hype
   score       the score was made from this cut's marks, as the track reel.json names (re-time, re-score)
@@ -180,6 +182,29 @@ def cut_spans(marks):
             for s in marks['shots'][1:]]
 
 
+def endings(cfg, marks, out):
+    """('endings', ok, detail) from `video pace` output on the film split at the marks' cuts: every shot that slows
+    down before its cut, by name, except the ones reel.json's `rest` says are meant to come to rest"""
+    shots = marks['shots']
+    rows = re.findall(r'^  ([\d.]+)-[\d.]+ s  (.*)$', out, re.M)
+    if not re.search(r'^slow endings: \d+$', out, re.M) or len(rows) != len(shots):
+        last = (out.strip().splitlines() or ['no output'])[-1]
+        return ('endings', False, 'could not measure: %d shots in the film, %d in the cut (%s)' % (len(rows), len(shots), last[:160]))
+    rest = cfg.get('rest', [])
+    if not isinstance(rest, list):
+        return ('endings', False, 'reel.json\'s "rest" is a list of shot names')
+    known = {s['name'] for s in shots} | {l.get('name') or l.get('slot') for l in cfg['shots']}
+    lost = [str(n) for n in rest if n not in known]
+    if lost:
+        return ('endings', False, '"rest" names no shot of this film: %s' % ', '.join(lost))
+    slow = [(s['name'], s['start'] + s['frames'] / marks['fps']) for s, (_, d) in zip(shots, rows) if 'SLOWS DOWN' in d]
+    bad = ['%s (cut at %.2f s)' % x for x in slow if x[0] not in rest]
+    meant = [n for n, _ in slow if n in rest]
+    if bad:
+        return ('endings', False, 'slows down before the cut: %s; use ease=even, or name it in "rest" if it should come to rest' % ', '.join(bad))
+    return ('endings', True, 'no shot slows down before its cut' + (', but the ones meant to: %s' % ', '.join(meant) if meant else ''))
+
+
 def words(cfg):
     import cut
     e = cfg.get('end', {})
@@ -207,12 +232,16 @@ def run(cfg, quality):
     res.append(('models', not two, ('doubled: %s' % ' '.join(two) if two else 'one each') + ('; stand-in block: %s' % ' '.join(none) if none else '')))
     res += [('drops ' + n, ok, d) for n, ok, d in drops(cfg, quality)]
     if os.path.exists(p['film']):
-        spans = list(cfg.get('allow', [])) + cut_spans(json.load(open(p['marks'])))
-        allow = ['--allow', ','.join(spans)] if spans else []
-        r = subprocess.run(['node', os.path.join(ROOT, 'bin', 'video.mjs'), 'stutters', p['film'], *allow], capture_output=True, text=True)
-        res.append(smooth(r.stdout + r.stderr))
-        stamp = json.load(open(p['stamp'])) if os.path.exists(p['stamp']) else {}
         marks = json.load(open(p['marks']))
+        video = ['node', os.path.join(ROOT, 'bin', 'video.mjs')]
+        spans = list(cfg.get('allow', [])) + cut_spans(marks)
+        allow = ['--allow', ','.join(spans)] if spans else []
+        r = subprocess.run([*video, 'stutters', p['film'], *allow], capture_output=True, text=True)
+        res.append(smooth(r.stdout + r.stderr))
+        cuts = ['--cuts', ','.join('%.4f' % s['start'] for s in marks['shots'][1:])] if marks['shots'][1:] else []
+        r = subprocess.run([*video, 'pace', p['film'], *cuts], capture_output=True, text=True)
+        res.append(endings(cfg, marks, r.stdout + r.stderr))
+        stamp = json.load(open(p['stamp'])) if os.path.exists(p['stamp']) else {}
         more = reel.extras(cfg, marks)
         take = more.get('voice', {}).get('file')
         take = hashlib.sha1(open(take, 'rb').read()).hexdigest() if take and os.path.exists(take) else None

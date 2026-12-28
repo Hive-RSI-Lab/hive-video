@@ -403,6 +403,12 @@ await check('measure: pace() flags a shot that slows down before its cut, and pa
   eq(shots.map((s) => s.slow), [false, true, false, false, false], 'only the second');
   near(shots[0].ratio, 1, 1e-9, 'an even shot, its own cut left out');
   eq(pace(film, []).length, 1, 'no cuts, one shot');
+  // a pull-back from a board whose layers lift apart: under half its opening speed, and still moving well at the cut
+  const lift = Array.from({ length: 52 }, (_, i) => 22 - 16 * i / 51);
+  eq([pace([0, ...lift, 50, ...even], [53])[0]].map((s) => [s.ratio < 0.5, s.slow]), [[true, false]], 'calms down but does not come to rest');
+  // a busy picture that brakes to a stop is still fast a quarter second before the cut, so only the last tenth says it stopped
+  const brake = [...Array(20).fill(25), ...Array.from({ length: 20 }, (_, i) => 25 - 25 * i / 19)];
+  eq(pace([0, ...brake, 50, ...even], [41])[0].slow, true, 'a busy picture braking to a stop');
   eq(pace([0, 3, 3, 50, 3, 3, 3], [3]).map((s) => s.ratio), [null, null], 'too short to say');
 });
 

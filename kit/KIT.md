@@ -210,7 +210,8 @@ before a final), and write beside it how to put the scratch frames back.
   (`paper.follow`), and does not wait where the drawing pauses. `pages` picks its pull-back for `even` by itself.
   Measure it, do not judge it by eye: `video pace FILM.mp4 --cuts 2,3.5,6` names each shot whose last quarter
   runs at under half the speed of its first, and each one that eases in and out and is nearly at rest in its last
-  quarter second. A shot meant to come to rest is fine; look at the rest.
+  quarter second. A shot that is still moving well at its cut is let through. `reel.py check` runs it on the film's
+  own cuts (`endings`); name a shot that is meant to come to rest in reel.json: `"rest": ["NAME"]`.
 - `of=N at=K` on two paper shots in a row with the same `cam=` and `ease=`: one camera move N frames long carried
   across the cut (the second shot has `at=` the first one's length). With `from=PNG fade=8` on the second (a `still=`
   shot) the sheet shows the first shot's last drawing on its first frame and turns into the still over 8 frames.
@@ -260,6 +261,8 @@ lock is taken outside `$REEL_RUN`, so waiting for the card does not use up a run
   `heights`), so every part falls onto the board; the check lists them so the design can get real models;
 - in every drop the parts land faster and faster (`drops`);
 - `video stutters` finds no frozen frame or flash (`smooth`); the film's own cuts are skipped, and sharp moments (a part falling past the lens, a lid shutting) are listed with their times to look at, not failed;
+- no shot slows down before the cut after it (`endings`: `video pace` split at the film's own cuts). A failure names the
+  shot: give it `ease=even`, or put its name in `"rest"` if it should come to rest;
 - the score was made from this cut's marks, as the track `"score"` names (none: the cut-by-cut score);
   `reel.py cut` always re-scores (`score`);
 - the length is inside `length` (`length`);
