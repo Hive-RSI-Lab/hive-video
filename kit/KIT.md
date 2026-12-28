@@ -75,7 +75,8 @@ cursor moves on every frame. Nothing real may be in frame: every beat checks the
   `frameDiffs(mp4)` and `stutters(diffs)`, the frames that froze in the middle of a move or repeat because the film steps
   at a low frame rate; a move that settles into a hold is neither. `judged(diffs)` is the share of frames that moved
   enough to judge: a small thing moving in a big frame is under it. `flashFrames(diffs)` finds a single frame whose
-  brightness jumps away and straight back, like one black frame. `sound.mjs` is the film's
+  brightness jumps away and straight back, like one black frame. `findCuts(mp4)` guesses where the shots change and
+  `pace(diffs, cuts)` finds the ones that slow down before the cut (`video pace`). `sound.mjs` is the film's
   sound effects, synthesized, so no recording and no licence: `mix(cues, {dur})` places its voices (a tap, a key,
   typing, a message, a whoosh for a camera move, a rise into a 3D shot, a chord for the end) on their times, and
   `master` brings the mix to -16 LUFS under -1.5 dBTP (`lufs`, `tp`) and muxes it in as AAC, copying the video, then
@@ -207,8 +208,8 @@ before a final), and write beside it how to put the scratch frames back.
   read as a slowdown before every cut; use `even` for a run of short shots and keep the eased kinds for a shot that
   stands alone. With `track=` the camera runs along the tracked path at one speed to the shot's last frame
   (`paper.follow`), and does not wait where the drawing pauses. `pages` picks its pull-back for `even` by itself.
-  Measure it, do not judge it by eye: the mean frame-to-frame change over a shot's last quarter should not be far
-  below its first quarter's.
+  Measure it, do not judge it by eye: `video pace FILM.mp4 --cuts 2,3.5,6` compares each shot's last quarter with
+  its first and names the ones that end at under half speed. A shot meant to come to rest is fine; look at the rest.
 - `of=N at=K` on two paper shots in a row with the same `cam=` and `ease=`: one camera move N frames long carried
   across the cut (the second shot has `at=` the first one's length). With `from=PNG fade=8` on the second (a `still=`
   shot) the sheet shows the first shot's last drawing on its first frame and turns into the still over 8 frames.

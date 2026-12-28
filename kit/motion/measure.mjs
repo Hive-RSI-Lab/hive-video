@@ -115,3 +115,46 @@ export function jerkSpans(js, fps = 30) {
   }
   return spans.map((s) => `${(s.a / fps).toFixed(2)}${s.b > s.a ? '-' + (s.b / fps).toFixed(2) : ''} s ${s.kind}`);
 }
+
+/** The cuts of `mp4`, by what the frames show: [{ i, ratio }], frame i being the first of a new shot. jerks() knows a cut only by a
+ *  big change between two calm frames, so it misses one between two moving shots that look alike. Here a frame that changes more than
+ *  the ones around it is matched against the frame before, slid by up to a tenth of the picture; it is a cut when the best match is
+ *  still over `ratio` times worse than the same match one frame earlier and one later. It is a guess: a fast move that lost several
+ *  frames can pass for a cut, and a quiet cut can be missed. Good enough to split a film into shots, never to excuse a jump. */
+export function findCuts(mp4, { w = 160, h = 90, dx = 16, dy = 12, ratio = 2.5, min = 2 } = {}) {
+  const raw = execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-i', mp4, '-vf', `scale=${w}:${h}:flags=area,format=gray`,
+    '-f', 'rawvideo', '-'], { maxBuffer: 1 << 30 });
+  const n = Math.floor(raw.length / (w * h)), at = (i) => Math.min(n - 1, Math.max(0, i)) * w * h;
+  const diff = (i, j, x, y) => {   // frame j against frame i slid by x, y; every other pixel of every other row
+    let s = 0, c = 0;
+    const a = at(i), b = at(j);
+    for (let r = Math.max(0, y); r < Math.min(h, h + y); r += 2) for (let q = Math.max(0, x); q < Math.min(w, w + x); q += 2) {
+      s += Math.abs(raw[b + r * w + q] - raw[a + (r - y) * w + q - x]); c++;
+    }
+    return s / c;
+  };
+  const match = (i, j) => { let m = Infinity; for (let y = -dy; y <= dy; y++) for (let x = -dx; x <= dx; x++) m = Math.min(m, diff(i, j, x, y)); return m; };
+  const d = Array.from({ length: n }, (_, i) => (i ? diff(i - 1, i, 0, 0) : 0)), out = [];
+  for (let i = 1; i < n; i++) {
+    const near = [-3, -2, -1, 1, 2, 3].map((k) => d[i + k]).filter((v) => v !== undefined).sort((a, b) => a - b), mid = near[near.length >> 1];
+    if (d[i] < min || d[i] < 1.6 * mid) continue;
+    const r = match(i - 1, i) / Math.max(.3, i > 1 ? match(i - 2, i - 1) : 0, i + 1 < n ? match(i, i + 1) : 0);
+    if (r >= ratio) out.push({ i, ratio: r });
+  }
+  return out;
+}
+
+/** How each shot of a film runs into the next: [{ a, b, start, end, ratio, slow }] for shots of frames a..b-1, split at `cuts` (frame
+ *  numbers). `start` and `end` are the mean change per frame over the shot's first and last quarter. `slow`: it moved at the start
+ *  (over `moving`) and its last quarter runs under `floor` times that, so the picture slows down before the cut. The last shot has no
+ *  cut after it, so it is never slow. A shot under `least` frames is too short to say (`ratio` null). */
+export function pace(d, cuts, { floor = 0.5, moving = 0.5, least = 8 } = {}) {
+  const edges = [0, ...[...new Set(cuts)].filter((c) => c > 0 && c < d.length).sort((a, b) => a - b), d.length];
+  const mean = (a) => a.reduce((s, v) => s + v, 0) / a.length;
+  return edges.slice(1).map((b, k) => {
+    const a = edges[k], s = d.slice(a + 1, b), q = Math.floor(s.length / 4);   // d[a] is the cut itself
+    if (b - a < least || q < 1) return { a, b, start: null, end: null, ratio: null, slow: false };
+    const start = mean(s.slice(0, q)), end = mean(s.slice(-q)), ratio = start > 0 ? end / start : null;
+    return { a, b, start, end, ratio, slow: b < d.length && start > moving && ratio < floor };
+  });
+}
