@@ -10,6 +10,9 @@
    video stutters MP4 [--allow A-B,...]     frozen frames inside a move, a low frame rate, and uneven motion (jumps,
                                             too-fast moves, pops), in seconds, and how much of the film moved enough to
                                             judge. Exit 1 on any stutter, jerk or flash frame. A-B are seconds to skip
+   video pace MP4 [--cuts S,S,...]          shots that slow down before the cut: how fast each shot's last quarter moves against its
+                                            first. Exit 1 when one runs at under half. It guesses the cuts from the picture and
+                                            can miss a quiet one, so give them in seconds when you know them
    video sheet MP4 PNG [N]                  a contact sheet of N frames (default 12): look at it before posting
    video mp4 IN OUT [CRF]                   the web MP4 (H.264 High, CRF 24, faststart)
    video export IN DIR [site|x|linkedin|vertical ...]
@@ -48,10 +51,14 @@ function kitHash() {
 }
 const stamp = () => join(CACHE, `checked-${kitHash()}`);
 
+function frameRate(mp4) {
+  const [n, dd] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }).trim().split(/[,\s]/)[0].split('/').map(Number);
+  return n / (dd || 1);
+}
+
 async function measure(mp4, allowS) {
   const { frameDiffs, stutters, judged, jerks, jerkSpans, flashFrames } = await import(join(KIT, 'motion/measure.mjs'));
-  const [n, dd] = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=r_frame_rate', '-of', 'csv=p=0', mp4], { encoding: 'utf8' }).trim().split(/[,\s]/)[0].split('/').map(Number);
-  const fps = n / (dd || 1);
+  const fps = frameRate(mp4);
   const d = frameDiffs(mp4);
   const allow = allowS.map(([a, b]) => [Math.floor(a * fps), Math.ceil(b * fps)]);
   const st = stutters(d).filter((i) => !allow.some(([a, b]) => i >= a && i <= b));
@@ -100,6 +107,19 @@ switch (cmd) {
     console.log(`jerks: ${m.jerks.length}${m.jerks.length ? '\n  ' + m.jerks.join('\n  ') : ''}`);
     console.log(`flash frames: ${m.flashes.length}${m.flashes.length ? '  at ' + m.flashes.join(', ') + ' s' : ''}`);
     process.exit(m.stutters.length || m.jerks.length || m.flashes.length ? 1 : 0);
+  }
+  case 'pace': {
+    const given = flag('--cuts', null);
+    const mp4 = args[0] || die('pace MP4 [--cuts S,S,...]');
+    const { findCuts, frameDiffs, pace } = await import(join(KIT, 'motion/measure.mjs'));
+    const fps = frameRate(mp4), at = given?.split(',').filter(Boolean).map(Number);
+    if (at?.some((s) => !Number.isFinite(s))) die('--cuts takes seconds with commas between them, like 2,3.5,6');
+    const shots = pace(frameDiffs(mp4), at ? at.map((s) => Math.round(s * fps)) : findCuts(mp4).map((c) => c.i));
+    const slow = shots.filter((s) => s.slow), sec = (i) => (i / fps).toFixed(2);
+    console.log(`${mp4}: ${shots.length} shots, split at the cuts ${at ? 'you gave' : 'found in the picture (check them; --cuts sets them)'}`);
+    for (const s of shots) console.log(`  ${sec(s.a)}-${sec(s.b)} s  ${s.ratio === null ? 'too short or too still to say' : `ends at ${Math.round(100 * s.ratio)}% of its opening speed`}${s.slow ? '  SLOWS DOWN before the cut' : ''}`);
+    console.log(`slow endings: ${slow.length}`);
+    process.exit(slow.length ? 1 : 0);
   }
   case 'sheet': {
     const [mp4, png, n] = args;

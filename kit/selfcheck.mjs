@@ -292,7 +292,7 @@ await check('record.py: records what a command prints, with the marks the driver
 
 // ── motion/: the drawn-film kit (pure maths, the React pieces, the stutter measure) ──
 const M = await import('./motion/motion.mjs');
-const { frameDiffs, jerkSpans, jerks, judged, stutters } = await import('./motion/measure.mjs');
+const { findCuts, frameDiffs, jerkSpans, jerks, judged, pace, stutters } = await import('./motion/measure.mjs');
 
 await check('motion: every easing runs 0 to 1 without going back, and bezier() matches CSS where CSS is known', () => {
   for (const [name, e] of Object.entries(M.EASE)) {
@@ -394,6 +394,32 @@ await check('measure: jerks() flags a hitch, a too-fast move and a camera pop, a
   const pop = smooth.map((v, i) => (i === 20 || i === 22 ? 60 : v));
   eq(jerks(pop).map((j) => j.kind + j.i), ['pop22'], 'an old view leaking for a frame');
   eq(jerks(lurch, { allow: [[9, 16]] }), [], 'a crossfade let through');
+});
+
+await check('measure: pace() flags a shot that slows down before its cut, and passes an even one, a still one and the film\'s last', () => {
+  const even = Array(40).fill(3), slowing = Array.from({ length: 40 }, (_, i) => 4 - 3.6 * i / 39), faint = slowing.map((v) => v / 20);
+  const film = [0, ...even, 50, ...slowing, 50, ...faint, 50, ...even, 50, ...slowing];
+  const shots = pace(film, [41, 82, 123, 164]);
+  eq(shots.map((s) => s.slow), [false, true, false, false, false], 'only the second');
+  near(shots[0].ratio, 1, 1e-9, 'an even shot, its own cut left out');
+  eq(pace(film, []).length, 1, 'no cuts, one shot');
+  eq(pace([0, 3, 3, 50, 3, 3, 3], [3]).map((s) => s.ratio), [null, null], 'too short to say');
+});
+
+await check('measure: findCuts() finds a cut between two moving shots that look alike, and not a pan or one that lost a frame', () => {
+  const dir = tmp();
+  try {
+    // a window sliding over one big drawing: 6 px a frame; `jump` moves it far away, `skip` leaves out frame 30
+    const pan = (name, x, drop = '') => {
+      const f = join(dir, name);
+      execFileSync(FFMPEG, ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'mandelbrot=s=1280x720:r=30:end_scale=0.3:start_scale=0.3:maxiter=200',
+        '-vf', `trim=end_frame=1,loop=59:1:0,setpts=N/30/TB,crop=640:360:'${x}':150${drop},setpts=N/30/TB`, '-r', '30', '-c:v', 'libx264', '-crf', '12', '-pix_fmt', 'yuv420p', f]);
+      return f;
+    };
+    eq(findCuts(pan('pan.mp4', '6*n')).map((c) => c.i), [], 'a pan');
+    eq(findCuts(pan('skip.mp4', '6*n', ",select='not(eq(n,30))'")).map((c) => c.i), [], 'a pan that lost a frame');
+    eq(findCuts(pan('cut.mp4', 'if(lt(n,30),6*n,280+6*n)')).map((c) => c.i), [30], 'a cut to another part of it');
+  } finally { rmSync(dir, { recursive: true, force: true }); }
 });
 
 await check('measure: frameDiffs finds the 25-to-30 fps repeat in a real encode and none in a native 30 fps one', () => {

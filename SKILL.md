@@ -28,6 +28,8 @@ rings are drawn over the frames afterwards. The same script always makes the sam
    `await d.beat('warm'); await d.hold(1500);` before the real beats, then encode
    `beats.filter((b) => b.name !== 'warm')`. Waiting for `document.fonts.ready` (through `page.evaluate`)
    before it can help too. Either way the fix stays in the script, not in a trim.
+   With several shots in a row, run `video pace OUT/film.mp4 --cuts 2,3.5,6` too. It names each shot that slows down
+   before its cut, which a viewer sees as the film stopping between scenes. A shot meant to come to rest is fine.
 5. `video export IN.mp4 DIR` makes site, X, LinkedIn and vertical (1080x1920) copies from the master.
    `video mp4 IN OUT.mp4` makes the web MP4 (H.264, faststart). `video gif IN OUT.gif --max 3` steps the width
    down from 960 px until the GIF fits under 3 MB.
