@@ -408,7 +408,7 @@ await check('measure: pace() flags a shot that slows down before its cut, and pa
 
 await check('measure: pace() flags a shot that eases in and out to rest, and passes a fast one that only calms down', () => {
   const bell = (n, low, high) => Array.from({ length: n }, (_, i) => low + (high - low) * Math.sin(Math.PI * i / (n - 1)));
-  const eased = bell(60, 0.2, 5), flight = bell(60, 4.5, 30), faint = bell(60, 0.02, 0.4), even = Array(60).fill(3);
+  const eased = bell(60, 0.2, 5), flight = [...Array(50).fill(20), ...Array(10).fill(6)], faint = bell(60, 0.02, 0.4), even = Array(60).fill(3);
   const film = [0, ...eased, 50, ...flight, 50, ...faint, 50, ...even, 50, ...eased];
   const shots = pace(film, [61, 122, 183, 244]);
   near(shots[0].ratio, 1, 1e-6, 'its first and last quarter are alike, so that ratio cannot see it');
